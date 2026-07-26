@@ -1,0 +1,56 @@
+
+services:
+  # 1. KUTUMUZ: Bizim hazırladığımız Python Web Kutusu
+  web:
+    build: . # Bulunduğun klasördeki Dockerfile'ı kullanarak bu kutuyu yap
+    ports:
+      - "5000:5000" # Benim bilgisayarımdaki 5000 kapısını, kutunun 5000 kapısına bağla . Yani senin bilgisayarındaki 5000 portunu, konteynerin içindeki 5000 portuna bağla. Tarayıcıda localhost:5000 yazınca aslında konteynerin içine gidiyorsun.
+    environment:
+      - DB_HOST=db # Veritabanı kutusunun adı "db" olduğu için adıyla bağlanıyoruz
+      - DB_NAME=testdb
+      - DB_USER=postgres
+      - DB_PASSWORD=${DB_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy # Flask sadece Postgres hazır olduktan sonra başlar.
+
+  # 2. KUTUMUZ: Hazır Veritabanı Kutusu
+  db:
+    image: postgres:15-alpine # İnternetten hazır PostgreSQL kutusu indir
+    environment:
+      POSTGRES_DB: testdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d testdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  pgadmin:
+    image: dpage/pgadmin4
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5050:80"
+    depends_on:
+      - db
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - web
+
+volumes:
+  postgres_data:
+  pgadmin_data:

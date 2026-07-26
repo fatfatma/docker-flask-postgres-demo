@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "**"
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    env:
+      DB_PASSWORD: secret
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and start services
+        run: docker compose -f docker-compose.yml up -d --build
+
+      - name: Smoke test backend
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:5000/liste; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Backend hazir olmadi"
+          docker compose -f docker-compose.yml logs web
+          exit 1
+
+      - name: Smoke test frontend
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Frontend hazir olmadi"
+          docker compose -f docker-compose.yml logs frontend
+          exit 1
+
+      - name: Smoke test frontend -> backend proxy
+        run: |
+          curl -fsS -X POST http://localhost:8080/api/ekle \
+            -H "Content-Type: application/json" \
+            -d '{"icerik": "ci-test-kaydi"}'
+          curl -fsS http://localhost:8080/api/liste | grep -q "ci-test-kaydi"
+
+      - name: Tear down services
+        if: always()
+        run: docker compose -f docker-compose.yml down -v
